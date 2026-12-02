@@ -29,7 +29,10 @@ const formatForInput = (isoString) => {
 
 export default function EventCreateModal({ open, onClose, onCreated, initialData = null, isEdit = false }) {
   const toast = useToast();
-  const { data: metadata = { clubs: [], departments: [], naacCriteria: [] } } = useFetch('/dashboard/metadata');
+  
+  // SURGICAL FIX: Safely handle null data if the backend is down or returning 404
+  const { data: rawMetadata } = useFetch('/dashboard/metadata');
+  const metadata = rawMetadata || { clubs: [], departments: [], naacCriteria: [] };
 
   const [form, setForm] = useState(INITIAL);
   const [guests, setGuests] = useState([]);
@@ -121,18 +124,16 @@ export default function EventCreateModal({ open, onClose, onCreated, initialData
 
   const removeGuest = (name) => setGuests((g) => g.filter((n) => n !== name));
 
-  // Surgical Update: Multipart Upload Handler with Size Limits
   const handleFileUpload = async (e, type) => {
     const file = e.target.files[0];
     if (!file) return;
 
     const isBanner = type === 'banner';
-    // Enforce size limits
     const maxSize = isBanner ? 2 * 1024 * 1024 : 5 * 1024 * 1024; // 2MB for banner, 5MB for brochure
     
     if (file.size > maxSize) {
       toast.error(`File too large. Max size is ${isBanner ? '2MB' : '5MB'}.`);
-      e.target.value = ''; // Reset input so they can try again
+      e.target.value = ''; 
       return;
     }
 
