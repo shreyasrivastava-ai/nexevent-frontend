@@ -1,4 +1,4 @@
-// src/components/EventDetailModal.jsx
+// Frontend: src/components/EventDetailModal.jsx
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -20,7 +20,7 @@ import {
   avatarColorFor,
   initialsFor,
   formatEventWindow,
-  getDynamicEventStatus, // <-- Imported this
+  getDynamicEventStatus,
 } from '../utils/eventVisuals';
 
 export default function EventDetailModal({
@@ -234,11 +234,19 @@ function RegisterButton({ status, onClick, event }) {
     );
   }
 
-  // 3. EXTERNAL REGISTRATION (Google Form)
+  // 3. EXTERNAL REGISTRATION (Master Google Form Support)
   if (event?.registrationUrl) {
+    let finalUrl = event.registrationUrl;
+    
+    // If the creator provided the entry ID for the Master Form, we append the event ID dynamically
+    if (event.registrationEntryId) {
+      const separator = finalUrl.includes('?') ? '&' : '?';
+      finalUrl = `${finalUrl}${separator}${event.registrationEntryId}=${event.id}`;
+    }
+
     return (
       <a
-        href={event.registrationUrl}
+        href={finalUrl}
         target="_blank"
         rel="noopener noreferrer"
         className={`${base} bg-[#0088cc] text-white hover:bg-[#0077b3] active:bg-[#006699] focus-visible:ring-[#0088cc]/40`}
@@ -272,7 +280,7 @@ function RegisterButton({ status, onClick, event }) {
     );
   }
 
-  // 6. FALLBACK (Internal Registration - Deprecated)
+  // 6. FALLBACK (Internal Registration)
   const loading = status === 'LOADING';
   return (
     <button
