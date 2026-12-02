@@ -1,4 +1,4 @@
-// src/pages/EventRoster.jsx
+// Frontend: src/pages/EventRoster.jsx
 import { useCallback, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
@@ -20,7 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useFetch, useMutation } from '../hooks/useApi';
 
-const COLUMNS = [
+const BASE_COLUMNS = [
   { key: 'name',        label: 'Name',        sortable: true },
   { key: 'rollNumber',  label: 'Roll Number', sortable: true },
   { key: 'erp',         label: 'ERP',         sortable: true },
@@ -65,6 +65,28 @@ export default function EventRoster() {
   const { event, roster } = data;
   const isRefreshing = loading || refetching;
 
+  // 1. Extract dynamic custom questions from the Google Form sync
+  const customHeaders = useMemo(() => {
+    const keys = new Set();
+    roster.forEach((student) => {
+      if (student.custom_answers) {
+        Object.keys(student.custom_answers).forEach((k) => keys.add(k));
+      }
+    });
+    return Array.from(keys).sort();
+  }, [roster]);
+
+  // 2. Combine base columns with custom headers
+  const allColumns = useMemo(() => {
+    const dynamicCols = customHeaders.map((h) => ({
+      key: h,
+      label: h,
+      sortable: true,
+      isCustom: true,
+    }));
+    return [...BASE_COLUMNS, ...dynamicCols];
+  }, [customHeaders]);
+
   const errorMessage = useMemo(() => {
     if (!fetchError) return null;
     const status = fetchError?.response?.status;
@@ -73,7 +95,6 @@ export default function EventRoster() {
     return 'Unable to load the roster. Please try again.';
   }, [fetchError]);
 
-  // FIX 1: Pass an empty object {} as the body to satisfy FastAPI's Pydantic requirement
   const { mutate: promoteToCoordinator, loading: promoting } = useMutation(
     (erp) => api.patch(`/users/${erp}/assign-coordinator`, {})
   );
@@ -82,7 +103,7 @@ export default function EventRoster() {
     async (e) => {
       e.preventDefault();
       
-      // FIX 2: Smartly extract just the ERP if they type "Name(ERP)"
+      // Smartly extract just the ERP if they type "Name(ERP)"
       const match = promotion.erp.match(/\((.*?)\)/);
       const erp = match ? match[1].trim() : promotion.erp.trim();
       
@@ -124,25 +145,38 @@ export default function EventRoster() {
 
   const visibleRows = useMemo(() => {
     const q = filter.trim().toLowerCase();
+    
+    // Filter across both standard fields and custom answers
     const filtered = q
-      ? roster.filter((r) =>
-          ['name', 'rollNumber', 'erp', 'department', 'year']
-            .some((k) => String(r[k] ?? '').toLowerCase().includes(q))
-        )
+      ? roster.filter((r) => {
+          const standardMatch = ['name', 'rollNumber', 'erp', 'department', 'year']
+            .some((k) => String(r[k] ?? '').toLowerCase().includes(q));
+          
+          const customMatch = customHeaders.some((h) => 
+            String(r.custom_answers?.[h] ?? '').toLowerCase().includes(q)
+          );
+          
+          return standardMatch || customMatch;
+        })
       : roster;
 
+    // Sort handling for both standard and custom columns
     return [...filtered].sort((a, b) => {
-      const av = a[sort.key];
-      const bv = b[sort.key];
+      const isCustom = customHeaders.includes(sort.key);
+      const av = isCustom ? a.custom_answers?.[sort.key] : a[sort.key];
+      const bv = isCustom ? b.custom_answers?.[sort.key] : b[sort.key];
+
       if (av == null) return 1;
       if (bv == null) return -1;
+      
       const numeric = sort.key === 'year' || sort.key === 'rollNumber';
       const cmp = numeric
         ? Number(av) - Number(bv)
         : String(av).localeCompare(String(bv), undefined, { sensitivity: 'base' });
+        
       return sort.dir === 'asc' ? cmp : -cmp;
     });
-  }, [roster, sort, filter]);
+  }, [roster, sort, filter, customHeaders]);
 
   const toggleSort = (key) => {
     setSort((s) =>
@@ -306,8 +340,8 @@ export default function EventRoster() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50/50 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    {COLUMNS.map((col) => (
-                      <th key={col.key} className="px-5 py-3">
+                    {allColumns.map((col) => (
+                      <th key={col.key} className="px-5 py-3 whitespace-nowrap">
                         {col.sortable ? (
                           <button
                             type="button"
@@ -330,11 +364,23 @@ export default function EventRoster() {
                       key={student.erp ?? student.id ?? i}
                       className="transition-colors hover:bg-slate-50/40"
                     >
-                      <td className="px-5 py-3.5 font-medium text-slate-800">{student.name ?? '—'}</td>
-                      <td className="px-5 py-3.5 tabular-nums text-slate-600">{student.rollNumber ?? '—'}</td>
-                      <td className="px-5 py-3.5 font-mono text-xs text-slate-600">{student.erp ?? '—'}</td>
-                      <td className="px-5 py-3.5 text-slate-600">{student.department ?? '—'}</td>
-                      <td className="px-5 py-3.5 text-slate-600">{student.year ?? '—'}</td>
+                      {allColumns.map((col) => {
+                        const isCustom = customHeaders.includes(col.key);
+                        const value = isCustom 
+                          ? student.custom_answers?.[col.key] 
+                          : student[col.key];
+                          
+                        return (
+                          <td 
+                            key={col.key} 
+                            className={`px-5 py-3.5 whitespace-nowrap ${
+                              col.key === 'name' ? 'font-medium text-slate-800' : 'text-slate-600'
+                            }`}
+                          >
+                            {value ?? '—'}
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
                 </tbody>
