@@ -27,10 +27,9 @@ export default function EventDetailModal({
   open,
   event,
   onClose,
-  status,        // 'IDLE' | 'LOADING' | 'REGISTERED'
+  status,
   onRegister,
 }) {
-  /* Escape-to-close + body scroll lock. */
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => { if (e.key === 'Escape' && status !== 'LOADING') onClose(); };
@@ -84,7 +83,6 @@ export default function EventDetailModal({
 
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/40 to-transparent" />
 
-          {/* Compulsory Badge or NAAC Criterion */}
           {event.isCompulsory ? (
             <span className="absolute bottom-3 left-4 inline-flex items-center gap-1.5 rounded-full bg-red-500 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm">
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
@@ -100,7 +98,6 @@ export default function EventDetailModal({
 
         {/* ── Body ───────────────────────────────────────── */}
         <div className="max-h-[60vh] overflow-y-auto px-6 py-5 sm:px-7">
-
           <h2 id="event-detail-title" className="text-2xl font-bold tracking-tight text-slate-900">
             {event.title}
           </h2>
@@ -118,20 +115,14 @@ export default function EventDetailModal({
 
           {event.description && (
             <section className="mt-6">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                About this event
-              </h3>
-              <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">
-                {event.description}
-              </p>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">About this event</h3>
+              <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">{event.description}</p>
             </section>
           )}
 
           {guests.length > 0 && (
             <section className="mt-6">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Distinguished Guests
-              </h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Distinguished Guests</h3>
               <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {guests.map((g, i) => {
                   const name = typeof g === 'string' ? g : g?.name ?? `Guest ${i + 1}`;
@@ -218,8 +209,7 @@ function RegisterButton({ status, onClick, event }) {
   if (displayStatus === 'COMPLETED') {
     return (
       <div className={`${base} bg-slate-100 text-slate-500 border border-slate-200 cursor-default`}>
-        <CalendarDays className="h-4 w-4" />
-        Event has ended
+        <CalendarDays className="h-4 w-4" /> Event has ended
       </div>
     );
   }
@@ -228,20 +218,23 @@ function RegisterButton({ status, onClick, event }) {
   if (event?.isCompulsory) {
     return (
       <div className={`${base} bg-blue-50 text-blue-700 border border-blue-200 cursor-default`}>
-        <ShieldAlert className="h-4 w-4" />
-        Compulsory Event — Attendance Mandatory
+        <ShieldAlert className="h-4 w-4" /> Compulsory Event — Attendance Mandatory
       </div>
     );
   }
 
-  // 3. EXTERNAL REGISTRATION (Master Google Form Support)
+  // 3. EXTERNAL REGISTRATION (Universal Google Form Support)
   if (event?.registrationUrl) {
     let finalUrl = event.registrationUrl;
     
-    // If the creator provided the entry ID for the Master Form, we append the event ID dynamically
-    if (event.registrationEntryId) {
-      const separator = finalUrl.includes('?') ? '&' : '?';
-      finalUrl = `${finalUrl}${separator}${event.registrationEntryId}=${event.id}`;
+    // DYNAMIC PARSING: Find the entry.XXXXXXX in the URL
+    const entryMatch = finalUrl.match(/entry\.\d+/);
+    
+    if (entryMatch) {
+      const entryId = entryMatch[0];
+      // Replace whatever dummy value is there with the real MongoDB event.id
+      // Example: entry.1851329927=123  ->  entry.1851329927=65b2c9...
+      finalUrl = finalUrl.replace(new RegExp(`${entryId}=[^&]*`), `${entryId}=${event.id}`);
     }
 
     return (
@@ -260,8 +253,7 @@ function RegisterButton({ status, onClick, event }) {
   if (event?.requiresRegistration === false) {
     return (
       <div className={`${base} bg-slate-100 text-slate-600 border border-slate-200 cursor-default`}>
-        <Users className="h-4 w-4" />
-        Open Event — No RSVP Required
+        <Users className="h-4 w-4" /> Open Event — No RSVP Required
       </div>
     );
   }
